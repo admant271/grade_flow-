@@ -1,0 +1,239 @@
+{% extends "base.html" %}
+{% block title %}教师批改台 · GradeFlow{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>教师批改台</h1>
+    <p>{{ assignment.course_name }} · {{ assignment.title }} · {{ assignment.group_name ~ ' 组' if assignment.group_name else '全班' }} · 截止 {{ assignment.due_at }}</p>
+  </div>
+  <div class="page-actions teacher-actions">
+    <a class="btn btn-ghost" href="#reminders">未交提醒</a>
+    <a class="btn btn-ghost" href="{{ url_for('export_xlsx') }}">导出 XLSX</a>
+    {% if stats.first_pending %}
+    <a class="btn btn-primary" href="{{ url_for('grade_page', submission_id=stats.first_pending) }}">轻量批改　→</a>
+    {% else %}
+    <a class="btn btn-primary" href="{{ url_for('feedback_batch') }}">批量反馈</a>
+    {% endif %}
+  </div>
+</div>
+
+<div class="roster-tabs" role="group" aria-label="按作业状态筛选">
+  {% for key, label, count in [
+    ('all', '应交', stats.total), ('submitted', '已交', stats.submitted),
+    ('pending', '待批改', stats.pending), ('missing', '未交', stats.missing),
+    ('graded', '已批改', stats.graded), ('needed', '待反馈', stats.feedback_needed)
+  ] %}
+  <button type="button" data-status="{{ key }}" aria-pressed="{{ 'true' if key == 'all' else 'false' }}">
+    <span>{{ label }}</span><strong>{{ count }}</strong>
+  </button>
+  {% endfor %}
+</div>
+
+<div class="card table-card" id="roster" data-assignment="{{ assignment.id }}">
+  <div class="roster-tools">
+    <input id="lookup" type="search" placeholder="搜索姓名、学号、邮箱或文件名" aria-label="搜索姓名、学号、邮箱或文件名">
+    <select id="grade-filter" aria-label="按成绩筛选">
+      <option value="">全部成绩</option>
+      {% for grade in stats.distribution %}<option>{{ grade }}</option>{% endfor %}
+    </select>
+    <select id="detail-filter" aria-label="按提交或反馈详情筛选">
+      <option value="">更多筛选</option>
+      <option value="late">迟交</option><option value="offline">线下提交</option>
+      <option value="none">未反馈</option><option value="sent">已反馈</option>
+      <option value="queued">排队中</option><option value="stale">批改已更新</option>
+      <option value="failed">反馈失败</option>
+    </select>
+    <button class="filter-reset" type="button" id="reset-filter">重置筛选</button>
+    <span class="muted" id="result-count" aria-live="polite"></span>
+  </div>
+  <div class="table-wrap">
+    <table class="data">
+      <thead>
+        <tr>
+          <th>学生</th>
+          <th>邮箱</th>
+          <th>提交时间</th>
+          <th>文件</th>
+          <th>状态</th>
+          <th>成绩</th>
+          <th>反馈</th>
+          <th>操作</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in roster %}
+        {% set late = is_late(row.submitted_at, assignment.due_at) %}
+        {% set fb = feedback.get(row.id) if row.grade and row.submission_id else none %}
+        <tr data-status="all {{ 'submitted' if row.submission_id or row.grade else 'missing' }} {{ 'graded' if row.grade else 'pending' if row.submission_id else '' }} {{ 'needed' if fb and fb.needs_send else '' }}"
+            data-grade="{{ row.grade or '' }}"
+            data-detail="{{ 'late' if late else '' }} {{ 'offline' if row.grade and not row.submission_id else '' }} {{ fb.state if fb else '' }} {{ 'queued' if fb and fb.queued_count else '' }}"
+            data-search="{{ row.name }} {{ row.student_no }} {{ row.email }} {{ row.original_filename or '' }}">
+
+          <td>
+            <div class="student-cell">
+              <div class="avatar">{{ row.name[:1] }}</div>
+              <div>
+                <div class="student-name">{{ row.name }}</div>
+                <div class="student-no">{{ row.student_no }}{% if row.note %} · {{ row.note }}{% endif %}</div>
+              </div>
+            </div>
+          </td>
+          <td class="mono">{{ row.email }}</td>
+          <td>
+            {% if row.submitted_at %}
+              <div>{{ row.submitted_at }}</div>
+              {% if late %}<span class="badge badge-amber" style="margin-top:4px;">迟交</span>{% endif %}
+            {% else %}
+              <span class="muted">—</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if row.original_filename %}
+              <a class="mono" href="{{ url_for('serve_pdf', submission_id=row.submission_id) }}" target="_blank">{{ row.original_filename }}</a>
+              <div class="student-no">{{ (row.size / 1024 / 1024) | round(2) }} MB</div>
+            {% else %}
+              {% if row.grade %}<span class="muted">线下提交</span>{% else %}<span class="muted">—</span>{% endif %}
+            {% endif %}
+          </td>
+          <td>
+            {% if not row.submission_id and not row.grade %}
+              <span class="badge badge-red">未交</span>
+            {% elif not row.grade %}
+              <span class="badge badge-amber">待批改</span>
+            {% else %}
+              <span class="badge badge-green">已批改</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if row.grade == 'A+' %}<span class="badge badge-gradep">A+</span>
+            {% elif row.grade == 'A' %}<span class="badge badge-gradea">A</span>
+            {% elif row.grade == 'B' %}<span class="badge badge-gradeb">B</span>
+            {% elif row.grade == 'C' %}<span class="badge badge-gradec">C</span>
+            {% elif row.submission_id %}<span class="badge badge-gray">未批</span>
+            {% else %}<span class="muted">—</span>{% endif %}
+          </td>
+          <td>
+            {% if row.grade and row.submission_id %}
+              {% if fb and fb.state == 'sent' %}
+                <span class="badge badge-green">已反馈</span>
+                <div class="student-no" title="已成功发送 {{ fb.sent_count }} 次（含重发）">{{ fb.last_sent_at[5:16] }}{% if fb.sent_count > 1 %} · 共 {{ fb.sent_count }} 次{% endif %}</div>
+                {% if fb.queued_count %}<div class="student-no" style="color:#1d4ed8;">另有 {{ fb.queued_count }} 封排队中</div>{% endif %}
+              {% elif fb and fb.state == 'stale' %}
+                <span class="badge badge-amber">批改已更新</span>
+                <div class="student-no">上次 {{ fb.last_sent_at[5:16] }} · 待重发</div>
+                {% if fb.queued_count %}<div class="student-no" style="color:#1d4ed8;">另有 {{ fb.queued_count }} 封排队中</div>{% endif %}
+              {% elif fb and fb.state == 'queued' %}
+                <span class="badge badge-blue">排队中</span>
+                <div class="student-no">{{ fb.queued_count }} 封待发送</div>
+              {% elif fb and fb.state == 'failed' %}
+                <span class="badge badge-red">反馈失败</span>
+                <div class="student-no" title="{{ fb.last_error }}">需要重发</div>
+              {% else %}
+                <span class="badge badge-amber">未反馈</span>
+                <div class="student-no">批改后还没发</div>
+              {% endif %}
+            {% elif row.grade %}
+              <span class="muted">线下</span>
+            {% else %}
+              <span class="muted">—</span>
+            {% endif %}
+          </td>
+          <td>
+            <div class="row-actions">
+              {% if row.submission_id %}
+                <a class="btn btn-sm btn-primary" href="{{ url_for('grade_page', submission_id=row.submission_id) }}">
+                  {% if row.grade %}重新批改{% else %}去批改{% endif %}
+                </a>
+                {% if row.grade %}
+                  <a class="btn btn-sm btn-ghost" href="{{ url_for('email_preview', student_id=row.id) }}">邮件预览</a>
+                {% endif %}
+              {% elif row.grade %}
+                <span class="badge badge-gray">线下提交</span>
+              {% else %}
+                <a class="btn btn-sm btn-ghost" href="{{ url_for('email_preview', student_id=row.id) }}">未交提醒</a>
+              {% endif %}
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <div id="no-results" class="empty" hidden>没有匹配的学生，请调整搜索词或重置筛选。</div>
+  </div>
+  <div class="roster-footer">
+    <span>已反馈 {{ stats.feedback_sent }} / {{ stats.graded_online }} 份线上批改</span>
+    <a href="{{ url_for('feedback_batch') }}">查看批量反馈 →</a>
+  </div>
+</div>
+
+<div class="card card-pad" id="reminders" style="margin-top:18px;">
+  <div class="card-head">
+    <div>
+      <h3 class="card-title">未交提醒 · 手动触发</h3>
+      <p class="card-sub">下方为本次全部未交学生，独立于上方筛选。请先核对收件人。</p>
+    </div>
+    <span class="badge {% if smtp_ready %}badge-green{% else %}badge-amber{% endif %}">
+      {% if smtp_ready %}SMTP 已配置{% else %}未配置 SMTP · 演练模式{% endif %}
+    </span>
+  </div>
+
+  {% if missing_students %}
+  <form method="post" id="remind-form" style="margin-top:14px;">
+      <input type="hidden" name="assignment_id" value="{{ active_assignment_id }}">
+    <div class="table-wrap">
+      <table class="data" style="min-width:620px;">
+        <thead>
+          <tr>
+            <th style="width:44px;"><input type="checkbox" id="select-all" aria-label="全选未交学生" checked></th>
+            <th>未交学生</th>
+            <th>邮箱</th>
+            <th>状态</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for s in missing_students %}
+          <tr>
+            <td><input type="checkbox" name="student_ids" value="{{ s.id }}" class="remind-check" aria-label="提醒 {{ s.name }}" checked></td>
+            <td>
+              <div class="student-cell">
+                <div class="avatar">{{ s.name[:1] }}</div>
+                <div>
+                  <div class="student-name">{{ s.name }}</div>
+                  <div class="student-no">{{ s.student_no }}</div>
+                </div>
+              </div>
+            </td>
+            <td class="mono">{{ s.email }}</td>
+            <td><span class="badge badge-red">未交</span></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <div class="form-actions" style="margin-top:14px;">
+      <strong id="reminder-count"></strong>
+      <button class="btn btn-ghost" type="submit" formaction="{{ url_for('remind_preview') }}">预览提醒</button>
+      <button class="btn btn-soft" type="submit" formaction="{{ url_for('remind_eml') }}">下载 .eml 压缩包</button>
+      <button class="btn btn-primary" type="submit" formaction="{{ url_for('remind_send') }}"
+              id="send-reminders">
+        {% if smtp_ready %}发送提醒{% else %}发送 / 下载演练{% endif %}
+      </button>
+    </div>
+  </form>
+  <div class="form-hint">
+    {% if smtp_ready %}
+      将逐封发送；主题和正文使用“未交提醒”模板。
+    {% else %}
+      当前未配置 QQ SMTP。点“发送 / 下载演练”会下载一个 .eml 压缩包，不会真实发送。
+    {% endif %}
+  </div>
+  {% else %}
+  <div class="empty" style="padding:22px;">本次作业没有未交学生。</div>
+  {% endif %}
+</div>
+
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='roster.js') }}"></script>
+{% endblock %}

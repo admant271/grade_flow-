@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}作业管理 · GradeFlow{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>作业管理</h1><p>全班 {{ total }} 人　·　A 组 {{ group_a }} 人　·　B 组 {{ group_b }} 人　·　未分组 {{ ungrouped }} 人</p></div>
+  <a class="btn btn-ghost" href="{{ url_for('roster_page') }}">核对名单</a>
+</div>
+<section class="card card-pad">
+  <h2 class="card-title">{{ '修改 ' ~ edit.title if edit else '新建作业' }}</h2>
+  {% if not all_assignments %}<p class="muted">创建后锁定学生人数和分组，仍可补充邮箱。请核对学期收件起始日，选在第一封作业邮件之前。</p>
+  {% elif term_start %}<p class="muted">本学期从 {{ term_start }} 起收件。</p>{% endif %}
+  <form action="{{ url_for('assignment_new') }}" method="post" class="fields" {% if edit %}data-confirm="确认更新本次作业？调整组别会改变应交名单。"{% endif %}>
+    {% if edit %}<input type="hidden" name="edit_id" value="{{ edit.id }}">{% endif %}
+    <label>作业次数<input type="number" name="seq_no" required min="1" max="99" value="{{ edit.seq_no if edit else next_seq if next_seq <= 99 else '' }}" {{ 'readonly' if edit }}></label>
+    <label>应交范围<select name="group_name">{% for group,title in [('', '全班'),('A','A 组'),('B','B 组')] %}<option value="{{ group }}" {{ 'selected' if edit and edit.group_name == group }}>{{ title }}</option>{% endfor %}</select></label>
+    {% if not all_assignments %}<label>学期收件起始日<input type="date" required name="term_start" value="{{ today }}"></label>{% endif %}
+    <label>截止时间<input type="datetime-local" name="due_at" required value="{{ edit.due_at.replace(' ','T') if edit else '' }}"></label>
+    <button class="btn btn-primary" {{ 'disabled' if not total }}>{{ '保存修改并打开' if edit else '创建并打开' }}</button>
+    {% if edit %}<a class="btn btn-ghost" href="{{ url_for('assignments') }}">取消</a>{% endif %}
+  </form>
+  {% if not total %}<p>请先添加学生。</p>{% endif %}
+</section>
+{% if all_assignments %}
+<div class="card table-wrap spacer">
+  <table class="data">
+    <thead><tr><th>作业</th><th>应交范围</th><th>截止时间</th><th>操作</th></tr></thead>
+    <tbody>{% for a in all_assignments %}
+    <tr><td>第 {{ a.seq_no }} 次 {% if a.id == active_assignment_id %}<span class="badge badge-green">当前</span>{% endif %}</td>
+      <td>{{ a.group_name or '全班' }}</td><td>{{ a.due_at }}</td>
+      <td><form action="{{ url_for('select_assignment') }}" method="post">
+        <input type="hidden" name="assignment_id" value="{{ a.id }}"><input type="hidden" name="open" value="overview">
+        <button class="btn btn-sm btn-soft">{{ '打开' if a.id == active_assignment_id else '切换' }}</button>
+        <a class="btn btn-sm btn-ghost" href="{{ url_for('assignments',edit=a.id) }}">修改</a>
+      </form></td></tr>
+    {% endfor %}</tbody>
+  </table>
+</div>
+{% endif %}
+{% endblock %}

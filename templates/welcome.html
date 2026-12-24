@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="overview">
+  <div>
+    <div class="overview-course">高等数学　/　{{ term }}</div>
+    <h1>{{ '开始新学期' if total else '建立课程名单' }}</h1>
+    <p>当前没有作业。{% if total %}先核对名单与分组，再设置第一次作业。{% else %}可从 Excel 导入，或逐个添加学生。{% endif %}</p>
+    <div class="hero-actions">
+      <a class="btn btn-light" href="{{ url_for('assignments' if total else 'roster_page') }}">{{ '创建第一次作业' if total else '导入名单' }}　→</a>
+      <a class="btn btn-outline" href="{{ url_for('interfaces') }}">查看全部功能</a>
+    </div>
+  </div>
+  <div class="term-numbers">
+    <span>已登记学生</span><strong>{{ total }} <small>人</small></strong>
+    <div>A 组 {{ group_a }}　·　B 组 {{ group_b }}　·　未分组 {{ ungrouped }}</div>
+  </div>
+</section>
+<div class="action-grid">
+  {% for number, title, info, link in [
+    ('01','核对学生名单', '有 ' ~ missing_email ~ ' 人缺少邮箱，' ~ ungrouped ~ ' 人未分组。' if missing_email or ungrouped else '检查姓名、学号、班级和收作业用的邮箱。','roster_page'),
+    ('02','设置作业', '选择应交组、截止时间和本学期收件起始日。','assignments'),
+    ('03','配置邮箱', '保存并测试邮箱连接。收件和发送回执均需手动操作。','collect_page')
+  ] %}
+  <a href="{{ url_for(link) }}" class="card step"><b>{{ number }}　{{ title }}</b><span>{{ info }}</span></a>
+  {% endfor %}
+</div>
+{% endblock %}

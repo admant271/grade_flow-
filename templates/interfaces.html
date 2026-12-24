@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}功能与接口 · GradeFlow{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>功能与接口</h1><p>按任务打开工作页，或在下方按路径、方法、函数名查询接口。</p></div>
+  <a class="btn btn-ghost" href="{{ url_for('interface_json') }}" target="_blank" rel="noopener">查看 JSON ↗</a>
+</div>
+<div class="action-grid">
+{% for title, links in [
+  ('学期准备',[('创建或切换学期','terms_page',''),('名单与分组','roster_page',''),('导出学生名单','roster_download',''),('创建或修改作业','assignments',''),('邮箱设置','collect_page','mail-settings')]),
+  ('收件与批改',[('收取邮件','collect_page','inbox'),('导入 .eml','collect_page','local-mail'),('待处理邮件','pending_page',''),('批改与查分','teacher','roster')]),
+  ('提醒与反馈',[('未交提醒','teacher','reminders'),('批量反馈','feedback_batch',''),('发送日志','feedback_logs',''),('导出本次成绩','export_xlsx','')])
+] %}
+<section class="card step"><b>{{ title }}</b>
+{% if not active_assignment_id and not loop.first %}
+  <span>创建首份作业后可用</span>
+  <span>{{ links|map(attribute=0)|join(' · ') }}</span>
+{% else %}
+  {% for name, endpoint, anchor in links %}<a href="{{ url_for(endpoint,_anchor=anchor or none) }}">{{ name }} <span>→</span></a>{% endfor %}
+{% endif %}</section>
+{% endfor %}
+</div>
+<div class="section-head"><div><h2>接口目录</h2><p>POST 使用表单，文件使用 multipart，PUT 使用 JSON。尖括号内为路径参数。涉及发送或写入的操作请在工作页核对后执行。</p></div></div>
+<div class="card" data-directory>
+  <div class="roster-tools">
+    <input type="search" aria-label="搜索接口" placeholder="搜索功能、路径、函数名或参数">
+    <select aria-label="业务分组"><option value="">全部功能</option>{% for group in groups %}<option>{{ group }}</option>{% endfor %}</select>
+    <select aria-label="请求方法"><option value="">全部方法</option><option>GET</option><option>POST</option><option>PUT</option></select>
+    <span class="muted" role="status"></span>
+  </div>
+  <div class="table-wrap"><table class="data">
+  <thead><tr><th>分组</th><th>方法</th><th>路径 / 函数名</th><th>用途与参数</th></tr></thead>
+  <tbody>{% for r in routes %}
+    <tr data-tags="{{ r.group }} {{ r.method }}"><td>{{ r.group }}</td>
+      <td><span class="badge {{ 'badge-green' if r.method=='GET' else 'badge-amber' }}">{{ r.method }}</span></td>
+      <td><code>{{ r.path }}</code><br><small class="muted">{{ r.endpoint }}</small></td><td>{{ r.label }}</td></tr>
+  {% endfor %}</tbody>
+  </table></div><div class="empty" hidden>没有匹配的接口，试试其他关键词。</div>
+</div>
+<script src="{{ url_for('static',filename='directory.js') }}"></script>
+{% endblock %}

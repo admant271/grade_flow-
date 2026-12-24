@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ term }} · {{ submission.student_name }} · {{ submission.assignment_title }} · 轻量批改</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="{{ url_for('static', filename='ink.css') }}">
+</head>
+<body data-document="{{ document }}" data-endpoint="{{ url_for('ink_data', submission_id=submission.id) }}">
+  <header>
+    <a class="back" href="{{ url_for('teacher', resume=1) }}"><span>‹</span> 返回名单</a>
+    <strong>{{ term }} · {{ submission.assignment_title }}</strong>
+    <div class="progress"><progress value="{{ completed }}" max="{{ total }}"></progress> 已批 {{ completed }} / {{ total }}</div>
+    <span id="save-state" role="status">正在打开…</span>
+    <button id="save-ink" title="保存笔迹 (Ctrl+S)" disabled>保存笔迹</button>
+    <a id="preview" href="{{ url_for('ink_preview', submission_id=submission.id) }}" target="_blank" rel="noopener">批注 PDF ↗</a>
+  </header>
+  <main>
+    <aside>
+      <div class="student">
+        <span class="avatar">{{ submission.student_name[:1] }}</span>
+        <div><h1>{{ submission.student_name }}</h1><small>{{ submission.student_no }}</small></div>
+      </div>
+      <div class="submitted">{{ submission.submitted_at }}　{% if late %}<b>迟交</b>{% else %}已提交{% endif %}</div>
+      {% if draft %}
+      <div class="alert">未保存的草稿 · {{ draft.grade }}<br>{{ draft.comment or '（无评语）' }}<br>请核对最新记录后重新选择。</div>
+      {% endif %}
+      <form id="grade-form" method="post" action="{{ url_for('save_grade', submission_id=submission.id) }}">
+        <input type="hidden" name="version" value="{{ version }}">
+        <div class="label">成绩等级 <small>{{ '已存 ' ~ grade.grade if grade else '未评分' }}</small></div>
+        <div class="grades">
+          {% for g in grades %}
+          <input type="radio" id="grade-{{ loop.index }}" name="grade" value="{{ g }}" {% if grade and grade.grade == g %}checked{% endif %} required>
+          <label for="grade-{{ loop.index }}">{{ g }} <kbd>{{ loop.index }}</kbd></label>
+          {% endfor %}
+        </div>
+        <label class="label" for="comment">评语 <small>选填</small></label>
+        <textarea id="comment" name="comment" maxlength="2000" placeholder="写给学生的反馈…">{{ grade.comment if grade else '' }}</textarea>
+        <button class="primary" type="submit" id="save-next" name="action" value="next">{{ '保存并批下一份' if remaining else '保存并完成' }} <kbd>Ctrl ↵</kbd></button>
+        <button type="submit">保存成绩并返回</button>
+        {% if grade %}<a href="{{ url_for('email_preview', student_id=submission.student_id) }}">预览反馈邮件</a>{% endif %}
+      </form>
+      <nav class="siblings" aria-label="按学号切换作业">
+        {% if previous %}<a href="{{ url_for('grade_page', submission_id=previous.submission_id) }}">← 上一份</a>{% endif %}
+        {% if following %}<a class="following" href="{{ url_for('grade_page', submission_id=following.submission_id) }}">下一份 →</a>{% endif %}
+      </nav>
+      <div class="support">
+        <div id="pressure"><span></span>等待数位笔输入</div>
+        <p>笔迹自动保存，等级和评语需单独提交。按住空格拖动画布。</p>
+        <a href="{{ url_for('serve_pdf', submission_id=submission.id) }}" target="_blank" rel="noopener">查看原稿 ↗</a>
+      </div>
+    </aside>
+    <section class="desk">
+      <div class="tools" role="toolbar" aria-label="批注工具">
+        <div class="group">
+          <button data-tool="red" aria-pressed="true" title="红笔 (R)"><i></i>红笔</button>
+          <button data-tool="blue" aria-pressed="false" title="蓝笔 (B)"><i></i>蓝笔</button>
+          <button data-tool="erase" aria-pressed="false" title="整笔擦除 (E)">橡皮擦</button>
+          <label class="size" title="笔尖粗细"><input id="width" type="range" min="1" max="8" value="3" step=".5" aria-label="笔尖粗细"><output id="thickness">3</output></label>
+        </div>
+        <div class="group">
+          <button id="undo" title="撤销 (Ctrl+Z)" aria-label="撤销" disabled>↶</button>
+          <button id="redo" title="重做 (Ctrl+Y)" aria-label="重做" disabled>↷</button>
+        </div>
+        <div class="group zoom">
+          <button id="out" aria-label="缩小">−</button>
+          <button id="fit" title="恢复适合宽度">适宽</button>
+          <button id="in" aria-label="放大">＋</button>
+        </div>
+        <div class="group">
+          <button id="prev" aria-label="上一页">‹</button>
+          <span id="counter">– / –</span>
+          <button id="next" aria-label="下一页">›</button>
+        </div>
+      </div>
+      <div id="notice" role="alert" hidden></div>
+      <div id="viewer" tabindex="0" aria-label="作业 PDF 手写区">
+        <div id="pages"></div>
+      </div>
+    </section>
+  </main>
+  {% for category, message in get_flashed_messages(with_categories=true) %}
+  <div role="status" class="toast {{ category }}">{{ message }}</div>
+  {% endfor %}
+  <script type="module" src="{{ url_for('static',filename='ink.js') }}"></script>
+</body>
+</html>

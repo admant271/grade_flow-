@@ -1,0 +1,21 @@
+<div style="font-family:'Microsoft YaHei',Arial,sans-serif;color:#172033;line-height:1.75;max-width:640px;">
+  <h1 style="font-size:20px;margin:0 0 14px;">{{ heading }}</h1>
+  <p>{{ student.name }} 同学：</p>
+
+  {% if kind == 'graded' %}
+  <p>你的 <strong>{{ assignment.course_name }} · {{ assignment.title }}</strong> 已批改。</p>
+  <div style="margin:18px 0;padding:14px 16px;border:1px solid #e5eaf2;border-radius:12px;background:#f8fafc;">
+    <div style="font-size:12px;color:#64748b;margin-bottom:6px;">本次成绩</div>
+    <div style="font-size:30px;font-weight:800;line-height:1;color:{{ grade_style.fg if grade_style else '#166534' }};">{{ grade_row.grade }}</div>
+    {% if grade_row.comment %}
+    <div style="margin-top:10px;font-size:13px;color:#334155;white-space:pre-wrap;">{{ grade_row.comment }}</div>
+    {% endif %}
+  </div>
+  <p style="font-size:12px;color:#64748b;">附件是批改后的 PDF，请查收。</p>
+  {% else %}
+  <p>系统在截止时间（{{ assignment.due_at }}）前未收到你的 PDF。</p>
+  <p>如已提交，请回复本邮件并附上文件；如属请假/免交，请忽略本提醒。</p>
+  {% endif %}
+
+  <p style="margin-top:20px;">—— {{ teacher.name }}</p>
+</div>

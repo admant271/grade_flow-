@@ -1,0 +1,16 @@
+{% if kind == 'graded' %}{{ student.name }} 同学：
+
+你的 {{ assignment.course_name }} · {{ assignment.title }} 已批改。
+成绩：{{ grade_row.grade }}
+{% if grade_row.comment %}评语：{{ grade_row.comment }}
+{% endif %}
+附件是批改后的 PDF，请查收。
+
+—— {{ teacher.name }}
+{% else %}{{ student.name }} 同学：
+
+系统在截止时间（{{ assignment.due_at }}）前未收到你的 PDF。
+如已提交，请回复本邮件并附上文件；如属请假/免交，请忽略本提醒。
+
+—— {{ teacher.name }}
+{% endif %}

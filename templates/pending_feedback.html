@@ -1,0 +1,160 @@
+{% extends "base.html" %}
+{% block title %}模板反馈 · GradeFlow{% endblock %}
+{% block content %}
+<div class="breadcrumb">
+  <a href="{{ url_for('index') }}">概览</a><span>/</span>
+  <a href="{{ url_for('pending_page') }}">待处理</a><span>/</span>
+  <span>模板反馈</span>
+</div>
+
+<div class="page-head">
+  <div>
+    <h1>模板反馈</h1>
+    <p>
+      原邮件：{{ pending.subject or '（无主题）' }} ·
+      {{ pending.sender or '未知发件人' }}
+      {% if pending.email_date %} · {{ pending.email_date }}{% endif %}
+    </p>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn-ghost" href="{{ url_for('pending_page') }}">返回待处理</a>
+    {% if can_send %}
+    <a class="btn btn-ghost"
+       href="{{ url_for('pending_feedback_eml', pending_id=pending.id, template=template_key, note=note) }}">下载 .eml</a>
+    {% endif %}
+  </div>
+</div>
+
+{% if not can_send %}
+<div class="notice" style="border-color:#fecaca;background:#fef2f2;color:#991b1b;">
+  <strong>无法反馈：</strong>这封邮件没有可用的发件人地址（发件人：{{ pending.sender or '空' }}），也没有匹配到名单邮箱。
+</div>
+{% endif %}
+
+{% if pending.replied_count %}
+<div class="notice">
+  <strong>已经反馈过：</strong>共 {{ pending.replied_count }} 次，最近一次 {{ pending.replied_at }}。
+  如果学生仍说没收到，先确认对方邮箱/垃圾箱，再重发。
+</div>
+{% endif %}
+
+<div class="email-layout">
+  <div class="card email-client">
+    <div class="email-client-head">
+      <h2>邮件内容</h2>
+      <div class="email-meta">
+        <div class="email-meta-row"><span>发件人</span><span>{{ from_name }} &lt;{{ from_email }}&gt;</span></div>
+        <div class="email-meta-row"><span>收件人</span><span>{{ to_name }} &lt;{{ to_email or '未识别' }}&gt;</span></div>
+        <div class="email-meta-row"><span>主题</span><span>{{ subject }}</span></div>
+      </div>
+    </div>
+    <div class="email-body">
+      {{ body_html | safe }}
+    </div>
+  </div>
+
+  <div>
+    <div class="card side-card">
+      <h3>反馈模板</h3>
+      <form class="feedback-form" method="get"
+            action="{{ url_for('pending_feedback_preview', pending_id=pending.id) }}">
+        <label>
+          <span>原因（切换后自动更新预览）</span>
+          <select name="template" data-autosubmit>
+            {% for key, item in templates.items() %}
+            <option value="{{ key }}" {% if key == template_key %}selected{% endif %}>{{ item.label }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label>
+          <span>补充说明（可选，会写进正文）</span>
+          <textarea name="note" id="pending-note-input" rows="3" maxlength="600"
+                    placeholder="例如：请今天晚上 22:00 前重发。">{{ note }}</textarea>
+        </label>
+        <button class="btn btn-sm btn-ghost" type="submit">更新预览</button>
+        <div class="form-hint" style="margin-top:-4px;">
+          改完补充说明后先点“更新预览”；直接发送也会使用当前输入框里的内容。
+        </div>
+      </form>
+
+      <div class="divider"></div>
+
+      <div class="side-list">
+        <div class="side-row"><span>收件人</span><span>{{ to_email or '未识别' }}</span></div>
+        <div class="side-row"><span>系统判定</span><span>{{ pending.reason }}</span></div>
+        {% if registered_email and registered_email|lower != to_email|lower %}
+        <div class="side-row"><span>名单邮箱</span><span>{{ registered_email }}</span></div>
+        {% endif %}
+        <div class="side-row"><span>原邮件附件</span><span>{{ pending.attachment or '无' }}</span></div>
+      </div>
+
+      <div class="divider"></div>
+
+      <form method="post" id="pending-send-form"
+            action="{{ url_for('pending_feedback_send', pending_id=pending.id) }}"
+            data-to-email="{{ to_email }}">
+      <input type="hidden" name="assignment_id" value="{{ active_assignment_id }}">
+        <input type="hidden" name="template" value="{{ template_key }}">
+        <input type="hidden" name="note" value="{{ note }}" id="pending-note-hidden">
+        <label class="check-row" style="display:flex;gap:8px;align-items:flex-start;margin:2px 0 12px;color:#64748b;font-size:11.5px;line-height:1.5;">
+          <input type="checkbox" name="ignore_after" value="1" style="margin-top:2px;"
+                 {% if not pending.attachment %}checked{% endif %}>
+          <span>发送成功后，把这封从待处理列表移除</span>
+        </label>
+        {% if smtp_ready %}
+        <button class="btn btn-primary" type="submit" style="width:100%;"
+                {% if not can_send %}disabled{% endif %}>发送模板反馈</button>
+        {% else %}
+        <button class="btn btn-primary" type="button" style="width:100%;" disabled>SMTP 未配置，请下载 .eml</button>
+        {% endif %}
+      </form>
+
+      {% if smtp_ready %}
+      <div class="side-note">
+        只发给原发件人，不会抄送或群发。发送前请确认收件人和正文。
+      </div>
+      {% else %}
+      <div class="side-note">
+        未配置 SMTP，不能直接发送；下载 .eml 后可拖进 QQ 邮箱/Outlook 手动发出。
+      </div>
+      {% endif %}
+    </div>
+
+    <div class="notice">
+      <strong>手动触发：</strong>
+      系统不会自动回复学生。只有你在这里点“发送模板反馈”才会执行；
+      模板按待处理原因自动选择，可以改模板或补充说明。
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  document.querySelectorAll("[data-autosubmit]").forEach(function (el) {
+    el.addEventListener("change", function () {
+      el.form.submit();
+    });
+  });
+
+  (function () {
+    var sendForm = document.getElementById("pending-send-form");
+    var hidden = document.getElementById("pending-note-hidden");
+    var noteInput = document.getElementById("pending-note-input");
+    if (!sendForm || !hidden || !noteInput) return;
+    sendForm.addEventListener("submit", function (event) {
+      var to = sendForm.getAttribute("data-to-email") || "";
+      if (!window.confirm("确定把模板反馈发送到 " + to + " 吗？")) {
+        event.preventDefault();
+        return;
+      }
+      hidden.value = noteInput.value;
+      var btn = sendForm.querySelector("button[type='submit']");
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = "发送中…";
+      }
+    });
+  })();
+</script>
+{% endblock %}

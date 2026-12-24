@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}作业概览 · GradeFlow{% endblock %}
+{% block content %}
+<section class="overview">
+  <div>
+    <div class="overview-course">{{ term }}　/　{{ assignment.course_name }}　/　{{ assignment.group_name ~ ' 组' if assignment.group_name else '全班' }}</div>
+    <h1>{{ assignment.title }}</h1>
+    <p>截止 {{ assignment.due_at }}　·　应交 {{ stats.total }} 人</p>
+    <div class="hero-actions">
+      <a class="btn btn-outline" href="{{ url_for('assignments') }}">新建作业</a>
+      {% if stats.first_pending %}
+      <a class="btn btn-light" href="{{ url_for('grade_page', submission_id=stats.first_pending) }}">{{ '继续' if stats.graded_online else '开始' }}批改　→</a>
+      {% endif %}
+      <a class="btn {{ 'btn-outline' if stats.first_pending else 'btn-light' }}" href="{{ url_for('teacher') }}">教师批改台</a>
+    </div>
+  </div>
+  <div class="progress-summary">
+    <div class="progress-caption"><span>已交作业批改进度</span><strong>{{ (100 * stats.graded / stats.submitted)|round|int if stats.submitted else 0 }}%</strong></div>
+    <progress value="{{ stats.graded }}" max="{{ stats.submitted or 1 }}" aria-label="已交作业批改进度"></progress>
+    <div class="progress-caption"><span>已批 {{ stats.graded }} / {{ stats.submitted }} 份</span><span>剩余 {{ stats.pending }} 份</span></div>
+  </div>
+</section>
+
+<div class="overview-grid">
+  <section class="card overview-panel">
+    <h2>本次作业</h2>
+    {% for title, count, description, target in [
+      ('已提交', stats.submitted, '应交 ' ~ stats.total ~ ' 人，含线下登记', url_for('teacher', status='submitted')),
+      ('未提交', stats.missing, '查看名单，按需发送提醒', url_for('teacher', _anchor='reminders')),
+      ('待批改', stats.pending, '按学号顺序批改 PDF', url_for('teacher', status='pending')),
+      ('待反馈', stats.feedback_needed, '已反馈 ' ~ stats.feedback_sent ~ ' / ' ~ stats.graded_online ~ ' 份线上作业', url_for('feedback_batch'))
+    ] %}
+    <a class="task-row" href="{{ target }}">
+      <span>{{ title }}</span><strong>{{ count }}</strong><span class="muted">{{ description }}</span><span aria-hidden="true">→</span>
+    </a>
+    {% endfor %}
+  </section>
+  <section class="card overview-panel">
+    <div class="progress-caption"><h2>成绩分布</h2><span class="muted">已批 {{ stats.graded }} 份</span></div>
+    {% for grade, count in stats.distribution.items() %}
+    <a class="grade-bar" href="{{ url_for('teacher', grade=grade) }}">
+      <strong>{{ grade }}</strong><progress value="{{ count }}" max="{{ stats.graded or 1 }}" aria-label="{{ grade }} 人数"></progress><span>{{ count }} 人</span>
+    </a>
+    {% endfor %}
+    {% if not stats.graded %}<div class="muted">保存首份成绩后，这里会显示各等级人数。</div>{% endif %}
+  </section>
+</div>
+<section class="card inbox-note">
+  <div><strong>提交方式</strong>　{% if teacher.email == 'teacher@example.invalid' %}<a href="{{ url_for('collect_page') }}">请先配置收件邮箱 →</a>{% else %}发送一份 PDF 到 {{ teacher.email }}{% endif %}<br>
+    <span class="muted">邮件主题　[{{ assignment.seq_no }}] 学号 姓名</span>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn-ghost" href="{{ url_for('feedback_logs') }}">发送日志</a>
+    <a class="btn btn-ghost" href="{{ url_for('export_xlsx') }}">导出 XLSX</a>
+    <a class="btn btn-primary" href="{{ url_for('collect_page') }}">邮箱收作业</a>
+  </div>
+</section>
+{% endblock %}

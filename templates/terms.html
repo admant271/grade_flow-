@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}学期管理 · GradeFlow{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>学期管理</h1><p>{% if entries %}切换学期前请保存正在批改的内容。{% else %}首次使用请创建学期，之后可以导入学生名单。{% endif %}</p></div>
+  {% if active_key != 'main' or active_total %}<a class="btn btn-ghost" href="{{ url_for('index') }}">返回工作台</a>{% endif %}
+</div>
+<section class="card card-pad" id="create-term">
+  <h2 class="card-title">创建新学期</h2>
+  <form action="{{ url_for('terms_create') }}" method="post" class="fields term-fields">
+    <label>学期名称<input name="name" maxlength="40" placeholder="例如 2027 年春季学期" required></label>
+    <label>学生名单<select name="source" required>
+      {% for entry in entries if entry.total %}
+      <option value="{{ entry.key }}" {{ 'selected' if entry.key == active_key }}>沿用「{{ entry.name }}」 · {{ entry.total }} 人</option>
+      {% endfor %}
+      <option value="empty" {% if not active_total %}selected{% endif %}>空白名单，稍后添加或导入</option>
+    </select></label>
+    <label>收件起始日<input type="date" name="term_start" value="{{ today }}" required></label>
+    <button class="btn btn-primary" type="submit">创建并进入　→</button>
+  </form>
+  <p class="muted">只沿用学号、姓名、班级、邮箱和分组。作业、成绩、笔迹、邮件和授权码均不带入。收件起始日可在创建第一次作业时调整。</p>
+</section>
+{% if entries %}
+<div class="section-head">
+  <div><h2>已有学期</h2><p>共 {{ entries|length }} 个学期。每个学期的数据独立保存，已排队的反馈继续在原学期处理。</p></div>
+</div>
+<div class="card term-list">
+{% for entry in entries %}
+  <div class="term-row">
+    <div><strong>{{ entry.name }}</strong> {% if entry.key == active_key %}<span class="badge badge-green">当前</span>{% endif %}
+      <div class="muted">{{ '从 ' ~ entry.start ~ ' 起收件' if entry.start else '未设置收件起始日' }}</div>
+    </div>
+    <span>{{ entry.total }} 名学生</span><span>{{ entry.assignments }} 次作业</span>
+    <a class="btn btn-soft" href="{{ entry.url }}" aria-label="打开{{ entry.name }}">{{ '进入工作台' if entry.key == active_key else '切换学期' }}</a>
+  </div>
+{% endfor %}
+</div>
+{% endif %}
+{% endblock %}

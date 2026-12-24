@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}学生名单 · GradeFlow{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>学生名单</h1><p>共 {{ total }} 人　·　A 组 {{ group_a }}　·　B 组 {{ group_b }}　·　未分组 {{ ungrouped }}　·　缺邮箱 {{ missing_email }}</p></div>
+  <div class="page-actions">
+    <a class="btn btn-ghost" href="{{ url_for('roster_download') }}">导出纯名单</a>
+    <a class="btn btn-primary" href="{{ url_for('assignments') }}">作业管理　→</a>
+  </div>
+</div>
+{% if not all_assignments %}
+<details class="card card-pad" {{ 'open' if not total }}>
+  <summary>从 Excel 批量新增学生</summary>
+  <p class="muted">请使用模板，学号按文本填写，分组可选 A、B 或留空。重复学号或邮箱将取消整批导入。</p>
+  <form action="{{ url_for('roster_import') }}" method="post" enctype="multipart/form-data" class="fields">
+    <a class="btn btn-soft" href="{{ url_for('roster_download', template=1) }}">下载模板</a>
+    <input type="file" name="file" accept=".xlsx" required><button class="btn btn-primary">导入名单</button>
+  </form>
+</details>
+{% else %}<p class="muted">已有作业，人数和分组已锁定。修改邮箱会影响后续收件与反馈。</p>{% endif %}
+{% if edit or not all_assignments %}
+<details class="card card-pad spacer" {{ 'open' if edit }}>
+  <summary>{{ '编辑学生' if edit else '单独添加学生' }}</summary>
+  <form action="{{ url_for('roster_save') }}" method="post" class="fields">
+    <input type="hidden" name="edit" value="{{ 1 if edit else 0 }}">
+    {% for key,label in [('student_no','学号'),('name','姓名'),('class_name','班级'),('email','邮箱')] %}
+    <label>{{ label }}<input type="{{ 'email' if key=='email' else 'text' }}" name="{{ key }}" value="{{ edit[key] if edit else '' }}" {{ 'required' if key in ('student_no','name') }} {{ 'readonly' if edit and key=='student_no' }}></label>
+    {% endfor %}
+    <label>分组{% if all_assignments %}<input name="group_name" readonly value="{{ edit.group_name }}">{% else %}<select name="group_name">{% for g in ['','A','B'] %}<option value="{{ g }}" {{ 'selected' if edit and edit.group_name==g }}>{{ g or '未分组' }}</option>{% endfor %}</select>{% endif %}</label>
+    <button class="btn btn-primary">保存</button>
+    {% if edit %}<a class="btn btn-ghost" href="{{ url_for('roster_page') }}">取消</a>{% endif %}
+  </form>
+  {% if edit and not all_assignments %}
+  <form method="post" action="{{ url_for('roster_remove') }}" class="spacer" data-confirm="确认从本学期移除 {{ edit.name }}？">
+    <input type="hidden" name="student_no" value="{{ edit.student_no }}"><button class="btn btn-danger btn-sm">移出名单</button>
+  </form>
+  {% endif %}
+</details>
+{% endif %}
+<div class="card spacer" data-directory>
+  <div class="roster-tools">
+    <input type="search" aria-label="查询学生" placeholder="搜索学号、姓名、班级、邮箱">
+    <select aria-label="筛选学生"><option value="">全部学生</option><option>A</option><option>B</option><option>未分组</option><option>缺邮箱</option></select>
+    <span class="muted" role="status"></span>
+  </div>
+  <div class="table-wrap"><table class="data">
+    <thead><tr><th>学号</th><th>姓名</th><th>班级</th><th>邮箱</th><th>组别</th><th>操作</th></tr></thead>
+    <tbody>{% for s in students %}
+      <tr data-tags="{{ s.group_name or '未分组' }} {{ '缺邮箱' if not s.email }}">
+        <td class="mono">{{ s.student_no }}</td><td>{{ s.name }}</td><td>{{ s.class_name or '—' }}</td>
+        <td>{{ s.email or '待补充' }}</td><td>{{ s.group_name or '未分组' }}</td>
+        <td><a class="btn btn-soft btn-sm" href="{{ url_for('roster_page', edit=s.student_no) }}">编辑</a></td>
+      </tr>{% endfor %}</tbody>
+  </table></div>
+  <div class="empty" hidden>没有匹配的学生</div>
+</div>
+<script src="{{ url_for('static',filename='directory.js') }}"></script>
+{% endblock %}

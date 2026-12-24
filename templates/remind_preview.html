@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block title %}未交提醒预览 · GradeFlow{% endblock %}
+{% block content %}
+<div class="breadcrumb">
+  <a href="{{ url_for('index') }}">概览</a><span>/</span>
+  <a href="{{ url_for('teacher') }}">教师批改台</a><span>/</span>
+  <span>未交提醒预览</span>
+</div>
+
+<div class="page-head">
+  <div>
+    <h1>未交提醒预览</h1>
+    <p>已勾选 {{ students|length }} 人。确认格式后，再手动发送或下载 .eml。</p>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn-ghost" href="{{ url_for('teacher') }}">返回批改台</a>
+  </div>
+</div>
+
+<div class="email-layout">
+  <div class="card email-client">
+    <div class="email-client-head">
+      <h2>邮件内容</h2>
+      <div class="email-meta">
+        <div class="email-meta-row"><span>发件人</span><span>{{ payload.from_name }} &lt;{{ payload.from_email }}&gt;</span></div>
+        <div class="email-meta-row"><span>收件人</span><span>{{ students|length }} 人（逐个发送）</span></div>
+        <div class="email-meta-row"><span>主题</span><span>{{ payload.subject }}</span></div>
+      </div>
+    </div>
+    <div class="email-body">
+      {{ body_html | safe }}
+    </div>
+  </div>
+
+  <div>
+    <div class="card side-card">
+      <h3>收件人</h3>
+      <div class="side-list">
+        {% for s in students %}
+        <div class="side-row">
+          <span>{{ s.name }}<br><small>{{ s.student_no }}</small></span>
+          <span>{{ s.email }}</span>
+        </div>
+        {% endfor %}
+      </div>
+
+      <div class="side-actions">
+        <form method="post" action="{{ url_for('remind_eml') }}">
+      <input type="hidden" name="assignment_id" value="{{ active_assignment_id }}">
+          {% for s in students %}<input type="hidden" name="student_ids" value="{{ s.id }}">{% endfor %}
+          <button class="btn btn-ghost" type="submit" style="width:100%;">下载 .eml 压缩包</button>
+        </form>
+        <form method="post" action="{{ url_for('remind_send') }}"
+              onsubmit="return confirm('确定向这 {{ students|length }} 位未交学生发送提醒吗？');">
+      <input type="hidden" name="assignment_id" value="{{ active_assignment_id }}">
+          {% for s in students %}<input type="hidden" name="student_ids" value="{{ s.id }}">{% endfor %}
+          <button class="btn btn-primary" type="submit" style="width:100%;">
+            {% if smtp_ready %}发送提醒{% else %}发送 / 下载演练{% endif %}
+          </button>
+        </form>
+      </div>
+      <div class="side-note">
+        {% if smtp_ready %}
+        将从 {{ payload.from_email }} 逐封发送，不抄送，不使用群发。
+        {% else %}
+        未配置 SMTP。按钮会下载 .eml 压缩包，不会真实发送；配置授权码后即可直接发送。
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="notice">
+      <strong>手动触发：</strong>
+      系统不会自动催交。只有你在这里点“发送提醒”才会执行。
+    </div>
+  </div>
+</div>
+{% endblock %}

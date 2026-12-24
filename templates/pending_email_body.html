@@ -1,0 +1,37 @@
+<div style="font-family:'Microsoft YaHei',Arial,sans-serif;color:#172033;line-height:1.75;max-width:640px;">
+  <h1 style="font-size:20px;margin:0 0 14px;">作业未登记</h1>
+  <p>{{ (student_name ~ ' 同学：') if student_name else '同学：' }}</p>
+
+  <p>系统没有接收这封邮件，本次作业（{{ course }} · {{ assignment.title }}）<strong>没有登记为已提交</strong>。</p>
+
+  <div style="margin:18px 0;padding:14px 16px;border:1px solid #fde68a;border-radius:12px;background:#fffbeb;">
+    <div style="font-size:12px;font-weight:700;color:#92400e;margin-bottom:6px;">原因</div>
+    <div style="font-size:13px;color:#78350f;">{{ summary }}</div>
+  </div>
+
+  {% if template.needs_resend %}
+  <p style="margin:18px 0 8px;"><strong>按下面的格式重发：</strong></p>
+  <ol style="margin:0 0 14px;padding-left:22px;color:#334155;font-size:13px;line-height:1.95;">
+    <li>收件人：{{ teacher.email }}</li>
+    <li>主题：{{ subject_example }}</li>
+    <li>附件：{{ template.attachment_hint or '1 个 PDF，普通附件' }}</li>
+    <li>发件邮箱：用名单里登记的邮箱{% if registered_email %}（{{ registered_email }}）{% endif %}</li>
+    <li>截止时间：{{ assignment.due_at }}</li>
+  </ol>
+  <p>重发后系统自动登记，不用回复这封邮件。</p>
+  {% endif %}
+
+  {% if note %}
+  <div style="margin:18px 0 0;padding:12px 14px;border-left:3px solid #94a3b8;background:#f8fafc;color:#334155;font-size:12.5px;white-space:pre-wrap;">{{ note }}</div>
+  {% endif %}
+
+  {% if closing %}
+  <p style="margin-top:16px;font-size:12px;color:#64748b;">{{ closing }}</p>
+  {% endif %}
+
+  <p style="margin-top:18px;font-size:11px;color:#94a3b8;">
+    原邮件主题：{{ pending.subject or '（无主题）' }}{% if pending.email_date %} · {{ pending.email_date }}{% endif %}
+  </p>
+
+  <p style="margin-top:20px;">—— {{ teacher.name }}</p>
+</div>

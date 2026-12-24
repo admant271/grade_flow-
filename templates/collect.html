@@ -1,0 +1,173 @@
+{% extends "base.html" %}
+{% block title %}邮箱收作业 · GradeFlow{% endblock %}
+{% block content %}
+<div class="breadcrumb">
+  <a href="{{ url_for('index') }}">概览</a><span>/</span><span>邮箱收作业</span>
+</div>
+
+<div class="page-head">
+  <div>
+    <h1>邮箱收作业</h1>
+    <p>{% if assignment %}{{ assignment.title }}　·　{{ assignment.group_name ~ ' 组' if assignment.group_name else '全班' }}　·　截止 {{ assignment.due_at }}{% else %}可先配置邮箱，创建作业后即可收取。{% endif %}</p>
+  </div>
+  <a class="btn btn-soft" href="{{ url_for('assignments') }}">管理作业</a>
+</div>
+<div class="card card-pad" id="mail-settings" style="margin-bottom:18px;">
+  <div class="card-head">
+    <div>
+      <h3 class="card-title">收件邮箱与授权码</h3>
+      <p class="card-sub">
+        QQ / Foxmail 不接受登录密码，只接受 16 位授权码。改过密码或重新生成授权码后，在这里更新即可，不用改文件、不用重启。
+      </p>
+    </div>
+    <span class="badge {% if imap_ready %}badge-green{% else %}badge-amber{% endif %}">
+      {% if imap_ready %}IMAP 已配置{% else %}IMAP 未配置{% endif %}
+    </span>
+  </div>
+
+  <form method="post" action="{{ url_for('collect_imap_config') }}"
+        style="display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap;margin-top:14px;">
+    <label style="display:flex;flex-direction:column;gap:4px;">
+      <span class="muted">邮箱</span>
+      <input type="email" name="imap_user" value="{{ imap_user }}" required
+             style="width:240px;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;">
+    </label>
+    <label style="display:flex;flex-direction:column;gap:4px;">
+      <span class="muted">授权码（16 位）</span>
+      <input type="password" name="imap_password" autocomplete="new-password"
+             placeholder="{% if imap_ready %}已保存，留空不修改{% else %}粘贴授权码{% endif %}"
+             style="width:220px;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;">
+    </label>
+    <label style="display:flex;flex-direction:column;gap:4px;">
+      <span class="muted">IMAP 服务器</span>
+      <input type="text" name="imap_host" value="{{ imap_host }}"
+             style="width:150px;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;">
+    </label>
+    <label style="display:flex;flex-direction:column;gap:4px;">
+      <span class="muted">端口</span>
+      <input type="number" name="imap_port" value="{{ imap_port }}" min="1" max="65535"
+             style="width:90px;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;">
+    </label>
+    <button class="btn btn-ghost" type="submit" name="action" value="save">保存</button>
+    <button class="btn btn-soft" type="submit" name="action" value="test">保存并测试连接</button>
+  </form>
+  <div class="form-hint" style="margin-top:8px;">
+    授权码在 QQ 邮箱网页版 → 设置 → 账号与安全 → 安全设置 → 开启 IMAP/SMTP 服务 → 生成授权码。
+    授权码会以明文保存在本机当前学期的配置文件中，同时用于收信和发信。测试连接只登录，不读信、不发信。
+  </div>
+</div>
+
+{% if assignment %}
+<div class="grid-2" id="inbox">
+  <div class="card card-pad">
+    <div class="card-head">
+      <div>
+        <h3 class="card-title">从邮箱收取</h3>
+        <p class="card-sub">默认只读未读邮件。{% if term_start %}仅收取 {{ term_start }} 起的邮件。{% endif %}</p>
+      </div>
+      <span class="badge {% if imap_ready %}badge-green{% else %}badge-amber{% endif %}">
+        {% if imap_ready %}IMAP 已配置{% else %}IMAP 未配置{% endif %}
+      </span>
+    </div>
+
+    <div class="meta-list" style="margin-top:16px;">
+      <div class="meta-row"><span>收件邮箱</span><span>{{ imap_user or "待配置" }}</span></div>
+      <div class="meta-row"><span>必须主题</span><span>[{{ assignment.seq_no }}] 学号 姓名（课程名可省略）</span></div>
+      <div class="meta-row"><span>正文</span><span>可以空白</span></div>
+      <div class="meta-row"><span>附件</span><span>一个 PDF，文件名不限，系统按主题自动命名</span></div>
+      <div class="meta-row"><span>发件人</span><span>必须是名单里的邮箱</span></div>
+    </div>
+
+    <form method="post" action="{{ url_for('collect_imap') }}" style="margin-top:16px;">
+      <input type="hidden" name="assignment_id" value="{{ active_assignment_id }}">
+      <label class="check-row" style="display:flex;gap:8px;align-items:center;margin-bottom:8px;">
+        <input type="checkbox" name="include_read" value="1">
+        <span>同时检查已读邮件（请先核对学期范围）</span>
+      </label>
+      <label class="check-row" style="display:flex;gap:8px;align-items:center;margin-bottom:12px;">
+        <input type="checkbox" name="send_receipt" value="1">
+        <span>接收后给已接收学生发“作业已收到”回执</span>
+      </label>
+      <button class="btn btn-primary" type="submit" {% if not imap_ready %}disabled{% endif %}>立即收取邮箱</button>
+    </form>
+    {% if not imap_ready %}
+    <div class="form-hint">
+      未配置 IMAP。在上面的“收件邮箱与授权码”里填 16 位授权码，点“保存并测试连接”即可。
+    </div>
+    {% endif %}
+  </div>
+
+  <div class="card card-pad">
+    <div class="card-head">
+      <div>
+        <h3 class="card-title">学生邮件格式</h3>
+        <p class="card-sub">主题写清次数、学号、姓名；附件只需要一个 PDF。</p>
+      </div>
+    </div>
+    <div class="meta-list" style="margin-top:16px;">
+      <div class="meta-row"><span>主题格式</span><span>[{{ assignment.seq_no }}] S001 示例学生</span></div>
+      <div class="meta-row"><span>也可以写</span><span>[第{{ '%02d'|format(assignment.seq_no) }}次作业] S001 示例学生</span></div>
+      <div class="meta-row"><span>正文</span><span>可以空白</span></div>
+      <div class="meta-row"><span>附件名</span><span>不限，系统按主题重命名</span></div>
+    </div>
+    <div class="form-hint">
+      课程名可以省略。需要标注课程时，请使用「[高数][次数] 学号 姓名」。
+    </div>
+  </div>
+</div>
+
+<details class="card card-pad spacer" id="local-mail">
+  <summary>从电脑导入一封 .eml 邮件</summary>
+  <p class="muted">直接导入当前作业，不受自动收件日期限制。新提交会替换旧稿并归档原评分。</p>
+  <form method="post" action="{{ url_for('collect_eml') }}" enctype="multipart/form-data" data-confirm="确认将这封邮件导入当前作业？">
+    <input type="hidden" name="assignment_id" value="{{ active_assignment_id }}">
+    <input type="file" name="eml" accept=".eml" required>
+    <button class="btn btn-soft">导入，不发回执</button>
+  </form>
+</details>
+{% if results is not none %}
+<div class="section-head">
+  <div>
+    <h2>本次处理结果</h2>
+    <p>接收的会进入批改队列；不在名单、无 PDF、非 PDF 的进入待处理。</p>
+  </div>
+</div>
+<div class="card table-card">
+  <div class="table-wrap">
+    <table class="data">
+      <thead>
+        <tr><th>结果</th><th>学生</th><th>发件人</th><th>主题</th><th>回执</th><th>原因/文件</th></tr>
+      </thead>
+      <tbody>
+        {% for r in results %}
+        <tr>
+          <td>
+            {% if r.status == 'accepted' %}<span class="badge badge-green">已接收</span>
+            {% elif r.status == 'ignored' %}<span class="badge badge-blue">已跳过</span>
+            {% elif r.status == 'quarantined' %}<span class="badge badge-amber">待处理</span>
+            {% else %}<span class="badge badge-red">错误</span>{% endif %}
+          </td>
+          <td>{{ r.student.name if r.student else '—' }}</td>
+          <td class="mono">{{ r.sender or '—' }}</td>
+          <td>{{ r.subject or '—' }}</td>
+          <td>{{ r.receipt or '—' }}</td>
+          <td>{{ r.reason }}{% if r.filename %} · {{ r.filename }}{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+<div class="notice">
+  <strong>收取规则：</strong>
+  发件人必须是名单中的邮箱；附件必须是一个 PDF；邮件正文可以空白。
+  作业次数写 `6`、`06`、`第6次`、`第06次作业`、`六次作业` 都能识别。
+  系统会按主题自动命名，例如 `[6] S001 示例学生`
+  会存成 `S001_示例学生_高数06.pdf`。重复提交以最新一封为准，并会重新进入待批改。
+  回执默认关闭，勾选后仅确认收到。
+  <script>function showImporter(){ if(location.hash === "#local-mail") document.getElementById("local-mail").open = true; } showImporter(); window.addEventListener("hashchange", showImporter);</script>
+</div>
+{% endif %}
+{% endblock %}

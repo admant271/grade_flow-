@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+{% block title %}待处理邮件 · GradeFlow{% endblock %}
+{% block content %}
+<div class="breadcrumb">
+  <a href="{{ url_for('index') }}">概览</a><span>/</span>
+  <span>待处理邮件</span>
+</div>
+
+<div class="page-head">
+  <div>
+    <h1>待处理邮件</h1>
+    <p>系统没能自动匹配的邮件；确认学生后手动入库。</p>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn-ghost" href="{{ url_for('collect_page') }}">邮箱收作业</a>
+    {% if pending %}
+    <form method="post" action="{{ url_for('pending_ignore_all') }}"
+          onsubmit="return confirm('确定忽略全部 {{ pending|length }} 封待处理邮件吗？忽略后不会入库。');">
+      <button class="btn btn-danger" type="submit">一键忽略全部</button>
+    </form>
+    {% endif %}
+  </div>
+</div>
+
+{% if pending %}
+<div class="card table-card">
+  <div class="table-wrap">
+    <table class="data" style="min-width:1080px;">
+      <thead>
+        <tr>
+          <th>发送时间</th>
+          <th>发件人</th>
+          <th>主题</th>
+          <th>原因</th>
+          <th style="min-width:250px;">手动入库</th>
+          <th style="min-width:120px;">反馈</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for p in pending %}
+        <tr>
+          <td class="mono">{{ p.email_date or '—' }}</td>
+          <td class="mono">{{ p.sender or '—' }}</td>
+          <td>{{ p.subject or '—' }}</td>
+          <td>
+            <span class="badge badge-amber">待处理</span>
+            <div class="muted" style="margin-top:4px;">{{ p.reason }}</div>
+            {% if p.attachment %}
+            <div class="muted small" style="margin-top:3px;">附件：{{ p.attachment }}</div>
+            {% endif %}
+            {% if p.replied_count %}
+            <div style="margin-top:6px;">
+              <span class="badge badge-green">已反馈 {{ p.replied_count }} 次</span>
+              <div class="muted small" style="margin-top:3px;">最近：{{ p.replied_at }}</div>
+            </div>
+            {% endif %}
+          </td>
+          <td>
+            <form method="post" action="{{ url_for('pending_resolve', pending_id=p.id) }}"
+                  style="display:flex;gap:8px;align-items:center;">
+      <input type="hidden" name="assignment_id" value="{{ active_assignment_id }}">
+              <select name="student_id" style="min-width:170px;">
+                <option value="">选择学生…</option>
+                {% for s in students %}
+                <option value="{{ s.id }}" {% if p.student_id == s.id %}selected{% endif %}>
+                  {{ s.name }} · {{ s.student_no }}
+                </option>
+                {% endfor %}
+              </select>
+              <button class="btn btn-sm btn-primary" type="submit">入库</button>
+            </form>
+            {% if p.matched_no %}
+            <div class="muted" style="margin-top:4px;">系统猜测：{{ p.student_name }} / {{ p.matched_no }}</div>
+            {% endif %}
+          </td>
+          <td>
+            <div class="row-actions" style="flex-direction:column;align-items:stretch;gap:6px;">
+              <a class="btn btn-sm btn-soft" style="text-align:center;"
+                 href="{{ url_for('pending_feedback_preview', pending_id=p.id) }}"
+                 title="按未通过原因生成模板邮件，确认后发送">
+                {% if p.replied_count %}再反馈{% else %}模板反馈{% endif %}
+              </a>
+              <form method="post" action="{{ url_for('pending_ignore', pending_id=p.id) }}"
+                    onsubmit="return confirm('忽略后不会入库，确定吗？');">
+                <button class="btn btn-sm btn-ghost" type="submit" style="width:100%;">忽略</button>
+              </form>
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% else %}
+<div class="card card-pad">
+  <div class="empty" style="padding:28px;">
+    当前没有待处理邮件。
+  </div>
+</div>
+{% endif %}
+
+<div class="notice">
+  <strong>模板反馈：</strong>
+  点每行的“模板反馈”，系统会按未通过的原因（超大附件、没有 PDF、邮箱不在名单等）自动生成邮件；
+  确认收件人和正文后再发送。邮件只发给原发件人，不会抄送或群发。
+  {% if not smtp_ready %}
+  当前未配置 SMTP，只能下载 .eml 后手动发送。
+  {% endif %}
+</div>
+
+<div class="notice">
+  <strong>手动入库：</strong>
+  只选择本次应交组的学生；入库时会重新读取该邮件，使用邮件发送时间，并按正常规则判断是否覆盖已有提交。
+</div>
+{% endblock %}

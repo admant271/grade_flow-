@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% block title %}发送日志 · GradeFlow{% endblock %}
+{% block content %}
+<div class="breadcrumb">
+  <a href="{{ url_for('index') }}">概览</a><span>/</span>
+  <a href="{{ url_for('teacher') }}">教师批改台</a><span>/</span>
+  <a href="{{ url_for('feedback_batch') }}">批量反馈</a><span>/</span>
+  <span>发送日志</span>
+</div>
+
+<div class="page-head">
+  <div>
+    <h1>发送日志</h1>
+    <p>待处理邮件的模板反馈，以及最近的批改反馈/提醒记录；成功、演练和失败都会记录。</p>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn-ghost" href="{{ url_for('feedback_batch') }}">返回批量反馈</a>
+  </div>
+</div>
+
+<div class="section-head">
+  <div>
+    <h2>待处理邮件反馈</h2>
+    <p>按提交问题模板手动发出的邮件，最近 100 条。</p>
+  </div>
+  <div class="section-actions">
+    <a class="btn btn-ghost" href="{{ url_for('pending_page') }}">打开待处理</a>
+  </div>
+</div>
+
+<div class="card table-card">
+  <div class="table-wrap">
+    <table class="data">
+      <thead>
+        <tr><th>时间</th><th>收件人</th><th>模板</th><th>主题</th><th>状态</th><th>错误</th></tr>
+      </thead>
+      <tbody>
+        {% for r in pending_replies %}
+        <tr>
+          <td class="mono">{{ r.created_at }}</td>
+          <td class="mono">{{ r.to_email }}</td>
+          <td>{{ reply_templates.get(r.template_key, {}).label or r.template_key }}</td>
+          <td>{{ r.subject or '—' }}</td>
+          <td>
+            {% if r.status == 'sent' %}<span class="badge badge-green">成功</span>
+            {% elif r.status == 'dry-run' %}<span class="badge badge-blue">演练</span>
+            {% else %}<span class="badge badge-red">失败</span>{% endif %}
+          </td>
+          <td class="muted">{{ r.error or '—' }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6" class="muted">还没有待处理邮件反馈记录。</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="section-head">
+  <div>
+    <h2>批改反馈 / 提醒</h2>
+    <p>最近 300 条；失败记录便于只重发失败的人。</p>
+  </div>
+</div>
+
+<div class="card table-card">
+  <div class="table-wrap">
+    <table class="data">
+      <thead>
+        <tr><th>时间</th><th>学生</th><th>收件邮箱</th><th>类型</th><th>主题</th><th>状态</th><th>错误</th></tr>
+      </thead>
+      <tbody>
+        {% for log in logs %}
+        <tr>
+          <td class="mono">{{ log.created_at }}</td>
+          <td>{{ log.student_name or '—' }}</td>
+          <td class="mono">{{ log.to_email }}</td>
+          <td>{% if log.kind == 'feedback' %}批改反馈{% elif log.kind == 'receipt' %}收件回执{% else %}{{ log.kind }}{% endif %}</td>
+          <td>{{ log.subject or '—' }}</td>
+          <td>
+            {% if log.status == 'sent' %}<span class="badge badge-green">成功</span>
+            {% else %}<span class="badge badge-red">失败</span>{% endif %}
+          </td>
+          <td class="muted">{{ log.error or '—' }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="7" class="muted">还没有发送记录。</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% block title %}发送进度 · GradeFlow{% endblock %}
+{% block content %}
+<div class="breadcrumb">
+  <a href="{{ url_for('index') }}">概览</a><span>/</span>
+  <a href="{{ url_for('teacher') }}">教师批改台</a><span>/</span>
+  <a href="{{ url_for('feedback_batch') }}">批量反馈</a><span>/</span>
+  <span>任务 #{{ job.id }}</span>
+</div>
+
+<div class="page-head">
+  <div>
+    <h1>后台发送任务 #{{ job.id }}</h1>
+    <p>{{ job_title }} · 发送在后台进行，可以离开本页；进度会自动刷新。</p>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn-ghost" href="{{ url_for('feedback_batch') }}">返回批量反馈</a>
+    <a class="btn btn-ghost" href="{{ url_for('feedback_logs') }}">发送日志</a>
+  </div>
+</div>
+
+<div class="stat-grid" style="grid-template-columns: repeat(4, minmax(0,1fr));">
+  <div class="stat"><div class="stat-label">总数</div><div class="stat-value">{{ job.total }}</div></div>
+  <div class="stat"><div class="stat-label">已发</div><div class="stat-value green">{{ job.sent }}</div></div>
+  <div class="stat"><div class="stat-label">失败</div><div class="stat-value" style="color:#b91c1c">{{ job.failed }}</div></div>
+  <div class="stat"><div class="stat-label">状态</div><div class="stat-value" style="font-size:20px;">
+    {% if job.status == 'queued' %}排队中
+    {% elif job.status == 'running' %}发送中
+    {% elif job.status == 'done' %}已完成
+    {% elif job.status == 'partial' %}部分失败
+    {% elif job.status == 'failed' %}失败
+    {% elif job.status == 'cancelled' %}已停止
+    {% else %}{{ job.status }}{% endif %}
+  </div></div>
+</div>
+
+<div class="card card-pad" style="margin-bottom:18px;">
+  <div style="display:flex; justify-content:space-between; gap:14px; align-items:center;">
+    <strong>进度</strong>
+    <span class="muted">{{ job.sent }} / {{ job.total }} 已发 · {{ job.failed }} 失败{% if cancelled %} · {{ cancelled }} 已停止{% endif %}</span>
+  </div>
+  <div style="height:12px; background:#eef2f7; border-radius:99px; overflow:hidden; margin-top:10px;">
+    <div style="height:100%; width: {{ ((job.sent + job.failed + cancelled) / job.total * 100) if job.total else 0 }}%; background:linear-gradient(90deg,#4f46e5,#0ea5e9);"></div>
+  </div>
+  {% if dry_run %}<div class="form-hint">当前是 DRY RUN 模式：只模拟发送，不会真正投递。</div>{% endif %}
+  {% if job.status == 'cancelled' %}<div class="form-hint">这个任务已被手动停止；剩余 {{ cancelled }} 封没有发送。</div>{% endif %}
+</div>
+
+<div class="card table-card">
+  <div class="table-wrap">
+    <table class="data">
+      <thead>
+        <tr><th>学生</th><th>收件邮箱</th><th>状态</th><th>尝试</th><th>错误</th></tr>
+      </thead>
+      <tbody>
+        {% for item in items %}
+        <tr>
+          <td>
+            <div class="student-name">{{ item.name }}</div>
+            <div class="student-no">{{ item.student_no }}</div>
+          </td>
+          <td class="mono">{{ item.email }}</td>
+          <td>
+            {% if item.status == 'sent' %}<span class="badge badge-green">已发送</span>
+            {% elif item.status == 'failed' %}<span class="badge badge-red">失败</span>
+            {% elif item.status == 'sending' %}<span class="badge badge-blue">发送中</span>
+            {% elif item.status == 'cancelled' %}<span class="badge badge-gray">已停止</span>
+            {% else %}<span class="badge badge-amber">待发送</span>{% endif %}
+          </td>
+          <td>{{ item.attempts }}</td>
+          <td class="muted">{{ item.last_error or '—' }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% if job.status in ['queued', 'running'] %}
+<div class="form-actions" style="margin-top:16px;">
+  <form method="post" action="{{ url_for('feedback_job_cancel', job_id=job.id) }}"
+        onsubmit="return confirm('停止任务 #{{ job.id }} 剩余的发送吗？已经发出的邮件不会撤回。');">
+    <button class="btn btn-danger" type="submit">停止剩余发送</button>
+  </form>
+</div>
+{% endif %}
+
+{% if job.failed %}
+<div class="form-actions" style="margin-top:16px;">
+  <form method="post" action="{{ url_for('feedback_job_retry', job_id=job.id) }}"
+        onsubmit="return confirm('只重发失败的 {{ job.failed }} 封邮件吗？');">
+    <button class="btn btn-primary" type="submit">只重发失败的人</button>
+  </form>
+  <a class="btn btn-ghost" href="{{ url_for('feedback_logs') }}">查看发送日志</a>
+</div>
+{% endif %}
+
+<div class="notice">
+  <strong>后台队列：</strong>
+  每封间隔 4 秒，失败后最多尝试 3 次；已成功的不会因为重试失败项而重发。
+</div>
+
+{% if job.status in ['queued', 'running'] %}
+<script>setTimeout(function () { location.reload(); }, 2000);</script>
+{% endif %}
+{% endblock %}

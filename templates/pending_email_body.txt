@@ -1,0 +1,22 @@
+{% if student_name %}{{ student_name }} 同学：{% else %}同学：{% endif %}
+
+系统没有接收这封邮件，本次作业（{{ course }} · {{ assignment.title }}）没有登记为已提交。
+
+原因：{{ summary }}
+{% if template.needs_resend %}
+按下面的格式重发：
+1. 收件人：{{ teacher.email }}
+2. 主题：{{ subject_example }}
+3. 附件：{{ template.attachment_hint or '1 个 PDF，普通附件' }}
+4. 发件邮箱：用名单里登记的邮箱{% if registered_email %}（{{ registered_email }}）{% endif %}
+5. 截止时间：{{ assignment.due_at }}
+
+重发后系统自动登记，不用回复这封邮件。
+{% endif %}{% if note %}
+补充说明：{{ note }}
+{% endif %}{% if closing %}
+{{ closing }}
+{% endif %}
+原邮件主题：{{ pending.subject or '（无主题）' }}{% if pending.email_date %} · {{ pending.email_date }}{% endif %}
+
+—— {{ teacher.name }}

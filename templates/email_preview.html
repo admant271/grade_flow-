@@ -1,0 +1,126 @@
+{% extends "base.html" %}
+{% block title %}邮件预览 · GradeFlow{% endblock %}
+{% block content %}
+{% set resend = kind == 'graded' and feedback.sent_count > 0 %}
+<div class="breadcrumb">
+  <a href="{{ url_for('index') }}">概览</a><span>/</span>
+  <a href="{{ url_for('teacher') }}">教师批改台</a><span>/</span>
+  <span>邮件预览</span>
+</div>
+
+<div class="page-head">
+  <div>
+    <h1>{% if kind == 'graded' %}批改反馈邮件{% else %}未交提醒邮件{% endif %}</h1>
+    <p>
+      {% if smtp_ready %}
+      确认内容和附件后，点“{% if resend %}再次发送批改反馈{% else %}发送批改反馈{% endif %}”才会真实发出。
+      {% else %}
+      当前未配置 SMTP，只能下载 .eml 预览，不会真实发送。
+      {% endif %}
+    </p>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn-ghost" href="{{ url_for('teacher') }}">返回批改台</a>
+    <a class="btn btn-ghost" href="{{ url_for('download_eml', student_id=student.id) }}">下载 .eml</a>
+    {% if kind == 'graded' and smtp_ready %}
+    <form method="post" action="{{ url_for('send_feedback', student_id=student.id) }}"
+          onsubmit="return confirm('确定把这份反馈发送到 {{ student.email }} 吗？{% if resend %}（此前已发 {{ feedback.sent_count }} 次）{% endif %}');">
+      <input type="hidden" name="assignment_id" value="{{ active_assignment_id }}">
+      <button class="btn btn-primary" type="submit">{% if resend %}再次发送批改反馈{% else %}发送批改反馈{% endif %}</button>
+    </form>
+    {% endif %}
+  </div>
+</div>
+
+<div class="email-layout">
+  <div class="card email-client">
+    <div class="email-client-head">
+      <h2>邮件内容</h2>
+      <div class="email-meta">
+        <div class="email-meta-row"><span>发件人</span><span>{{ from_name }} &lt;{{ from_email }}&gt;</span></div>
+        <div class="email-meta-row"><span>收件人</span><span>{{ to_name }} &lt;{{ to_email }}&gt;</span></div>
+        <div class="email-meta-row"><span>主题</span><span>{{ subject }}</span></div>
+      </div>
+    </div>
+    <div class="email-body">
+      {{ body_html | safe }}
+
+      {% if kind == 'graded' and final_path %}
+      <div class="attachment">
+        <div>
+          <div class="attachment-name">{{ attachment_name }}</div>
+          <div class="attachment-meta">PDF 附件 · 批注后的作业（不额外加封面）</div>
+        </div>
+        <a class="btn btn-sm btn-ghost" href="{{ url_for('final_pdf', student_id=student.id) }}" target="_blank">预览</a>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+
+  <div>
+    {% if resend %}
+    <div class="notice" style="margin-bottom:14px;">
+      <strong>已经反馈过：</strong>这份作业的批改结果已经发过 {{ feedback.sent_count }} 次，最近一次 {{ feedback.last_sent_at }}。
+      再次发送会给学生再发一封。
+    </div>
+    {% endif %}
+    <div class="card side-card">
+      <h3>发送信息</h3>
+      <div class="side-list">
+        <div class="side-row"><span>类型</span><span>{% if kind == 'graded' %}批改反馈{% else %}未交提醒{% endif %}</span></div>
+        <div class="side-row"><span>学生</span><span>{{ student.name }} / {{ student.student_no }}</span></div>
+        <div class="side-row"><span>收件邮箱</span><span>{{ student.email }}</span></div>
+        <div class="side-row"><span>发件邮箱</span><span>{{ teacher.email }}</span></div>
+        <div class="side-row"><span>附件</span><span>{% if kind == 'graded' %}1 个 PDF{% else %}无{% endif %}</span></div>
+        {% if kind == 'graded' %}
+        <div class="side-row"><span>成绩</span><span>{{ grade_row.grade }}</span></div>
+        <div class="side-row"><span>反馈状态</span><span>
+          {% if feedback.state == 'sent' %}<span class="badge badge-green">已反馈</span>
+          {% elif feedback.state == 'stale' %}<span class="badge badge-amber">批改已更新·待重发</span>
+          {% elif feedback.state == 'queued' %}<span class="badge badge-blue">排队中</span>
+          {% elif feedback.state == 'failed' %}<span class="badge badge-red">反馈失败</span>
+          {% else %}<span class="badge badge-amber">未反馈</span>{% endif %}
+        </span></div>
+        {% if feedback.last_sent_at %}
+        <div class="side-row"><span>最近反馈</span><span>{{ feedback.last_sent_at }}</span></div>
+        {% endif %}
+        {% if feedback.sent_count > 1 %}
+        <div class="side-row"><span>累计发送</span><span>{{ feedback.sent_count }} 次</span></div>
+        {% endif %}
+        {% endif %}
+      </div>
+
+      <div class="side-actions">
+        {% if kind == 'graded' and smtp_ready %}
+        <form method="post" action="{{ url_for('send_feedback', student_id=student.id) }}"
+              onsubmit="return confirm('确定把这份反馈发送到 {{ student.email }} 吗？{% if resend %}（此前已发 {{ feedback.sent_count }} 次）{% endif %}');">
+      <input type="hidden" name="assignment_id" value="{{ active_assignment_id }}">
+          <button class="btn btn-primary" type="submit" style="width:100%;">{% if resend %}再次发送批改反馈{% else %}发送批改反馈{% endif %}</button>
+        </form>
+        {% endif %}
+        <a class="btn btn-ghost" href="{{ url_for('download_eml', student_id=student.id) }}">下载 .eml 文件</a>
+        {% if kind == 'graded' %}
+        <a class="btn btn-ghost" href="{{ url_for('final_pdf', student_id=student.id) }}" target="_blank">预览最终 PDF</a>
+        {% endif %}
+      </div>
+      <div class="side-note">
+        {% if smtp_ready %}
+        会从 {{ teacher.email }} 逐封发送；发送前请确认收件人和附件。
+        {% else %}
+        把 .eml 拖进 QQ 邮箱/Outlook 可以直接查看；配置 SMTP 授权码后即可直接发送。
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="notice">
+      <strong>{% if smtp_ready %}手动触发：{% else %}为什么没有直接发送？{% endif %}</strong>
+      {% if smtp_ready %}
+      系统不会自动发。只有你点“发送批改反馈”才会执行；发送后请留意失败提示。
+      {% else %}
+      真实发信需要你的 Foxmail SMTP 授权码；配置后重启 app.py 即可。
+      现在生成的 .eml 已经包含完整正文和 PDF 附件，可以直接打开检查。
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

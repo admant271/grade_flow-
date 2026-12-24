@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ term }} · {% block title %}GradeFlow · 高数作业批改{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="{{ url_for('index') }}">
+        <span class="brand-mark">G</span>
+        <span class="brand-text">GradeFlow<span class="brand-sub">高数</span></span>
+      </a>
+      <nav class="nav" aria-label="主导航">
+        {% for endpoint, label, related in [
+          ('index','概览',[]), ('terms_page','学期管理',[]), ('roster_page','学生名单',[]), ('assignments','作业管理',[]),
+          ('collect_page','收件与设置',[]), ('pending_page','待处理',['pending_feedback_preview']),
+          ('teacher','批改台',['grade_page','remind_preview']),
+          ('feedback_batch','反馈',['feedback_job','feedback_logs','email_preview']),
+          ('interfaces','功能与接口',[])
+        ] %}
+          {% if active_assignment_id or endpoint not in ['teacher','pending_page','feedback_batch'] %}
+          <a class="{{ 'active' if request.endpoint == endpoint or request.endpoint in related }}" href="{{ url_for(endpoint) }}">{{ label }}</a>
+          {% endif %}
+        {% endfor %}
+      </nav>
+      <div class="topbar-right">
+        {% if all_assignments %}
+        <form method="post" action="{{ url_for('select_assignment') }}" style="margin:0;">
+          <select aria-label="当前作业" name="assignment_id" onchange="this.form.submit()"
+                  title="选择当前作业"
+                  style="border:1px solid #cbd5e1;border-radius:8px;padding:6px 10px;background:#fff;color:#172033;font-size:13px;">
+            {% for a in all_assignments %}
+            <option value="{{ a.id }}" {% if a.id == active_assignment_id %}selected{% endif %}>
+              {{ a.title }} · {{ a.group_name or '全部' }} · {{ a.due_at[:10] }}
+            </option>
+            {% endfor %}
+          </select>
+        </form>
+        {% endif %}
+        <a class="teacher-chip" title="{{ term }} · 切换或创建学期" href="{{ url_for('terms_page') }}">{{ term }} ▾</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="flash-stack">
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% for category, message in messages %}
+          <div class="flash flash-{{ category }}">{{ message }}</div>
+        {% endfor %}
+      {% endwith %}
+    </div>
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="footer">
+    <div>GradeFlow · 数据保存在这台电脑</div>
+    <div>教师邮箱：{{ teacher.email if teacher and teacher.email != 'teacher@example.invalid' else '待配置' }}</div>
+  </footer>
+
+  <script>
+    document.querySelectorAll("[data-confirm]").forEach(function (el) {
+      el.addEventListener("submit", function (event) {
+        if (!window.confirm(el.getAttribute("data-confirm"))) {
+          event.preventDefault();
+        }
+      });
+    });
+  </script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

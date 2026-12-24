@@ -1,0 +1,187 @@
+{% extends "base.html" %}
+{% block title %}批量反馈 · GradeFlow{% endblock %}
+{% block content %}
+<div class="breadcrumb">
+  <a href="{{ url_for('index') }}">概览</a><span>/</span>
+  <a href="{{ url_for('teacher') }}">教师批改台</a><span>/</span>
+  <span>批量反馈</span>
+</div>
+
+<div class="page-head">
+  <div>
+    <h1>批量发送反馈</h1>
+    <p>{{ assignment.title }} · 默认只勾选还没反馈的人，已反馈的仍可手动勾选重发。</p>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn-ghost" href="{{ url_for('teacher') }}">返回批改台</a>
+    <a class="btn btn-ghost" href="{{ url_for('feedback_logs') }}">发送日志</a>
+  </div>
+</div>
+
+<div class="card card-pad" style="margin-bottom:18px;">
+  <div class="card-head">
+    <div>
+      <h3 class="card-title">批改反馈名单</h3>
+      <p class="card-sub">后台逐封发送，不抄送；每封间隔 4 秒，失败后最多尝试 3 次。</p>
+    </div>
+    <span class="badge {% if smtp_ready %}badge-green{% else %}badge-amber{% endif %}">
+      {% if smtp_ready %}SMTP 已配置{% else %}SMTP 未配置{% endif %}
+    </span>
+  </div>
+
+  {% if candidates %}
+  <div class="form-hint" style="margin-top:12px;">
+    已批改 {{ summary.graded }} 人 · 已反馈 {{ summary.sent }} 人 · 默认勾选 {{ summary.need }} 人
+    {% if summary.queued %} · 排队中 {{ summary.queued }} 人{% endif %}
+    {% if summary.attention %} · 需留意 {{ summary.attention }} 人{% endif %}
+  </div>
+
+  {% if summary.sent == summary.graded %}
+  <div class="notice" style="margin-top:12px;">
+    <strong>已全部反馈：</strong>本次作业所有已批改学生都发过反馈。需要重发时手动勾选，提交前会再次确认。
+  </div>
+  {% endif %}
+
+  <form method="post" action="{{ url_for('feedback_batch_send') }}" id="batch-form">
+      <input type="hidden" name="assignment_id" value="{{ active_assignment_id }}">
+    <div class="table-wrap" style="margin-top:14px;">
+      <table class="data" style="min-width:920px;">
+        <thead>
+          <tr>
+            <th style="width:44px;"><input type="checkbox" id="select-all" title="全选（包含已反馈）"></th>
+            <th>学生</th>
+            <th>邮箱</th>
+            <th>成绩</th>
+            <th>反馈状态</th>
+            <th>附件</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in candidates %}
+          <tr>
+            <td>
+              <input type="checkbox" name="student_ids" value="{{ row.id }}" class="batch-check" {% if row.feedback.queued_count %}disabled{% endif %}
+                     data-need="{{ '1' if row.needs_send else '0' }}"
+                     data-fed="{{ '1' if row.feedback.state in ('sent', 'stale') else '0' }}"
+                     {% if row.needs_send %}checked{% endif %}>
+            </td>
+            <td>
+              <div class="student-cell">
+                <div class="avatar">{{ row.name[:1] }}</div>
+                <div>
+                  <div class="student-name">{{ row.name }}</div>
+                  <div class="student-no">{{ row.student_no }}</div>
+                </div>
+              </div>
+            </td>
+            <td class="mono">{{ row.email }}</td>
+            <td><span class="badge badge-green">{{ row.grade }}</span></td>
+            <td>
+              {% if row.feedback.state == 'sent' %}
+                <span class="badge badge-green">已反馈</span>
+                <div class="student-no">{{ row.feedback.last_sent_at[5:16] }}{% if row.feedback.sent_count > 1 %} · 共 {{ row.feedback.sent_count }} 次{% endif %}</div>
+              {% elif row.feedback.state == 'stale' %}
+                <span class="badge badge-amber">批改已更新</span>
+                <div class="student-no">上次 {{ row.feedback.last_sent_at[5:16] }} · 建议重发</div>
+              {% elif row.feedback.state == 'queued' %}
+                <span class="badge badge-blue">排队中</span>
+                <div class="student-no">{{ row.feedback.queued_count }} 封待发送</div>
+              {% elif row.feedback.state == 'failed' %}
+                <span class="badge badge-red">反馈失败</span>
+                <div class="student-no" title="{{ row.feedback.last_error }}">需要重发</div>
+              {% else %}
+                <span class="badge badge-amber">未反馈</span>
+                <div class="student-no">批改后还没发</div>
+              {% endif %}
+            </td>
+            <td class="muted">批改 PDF（无封面）</td>
+            <td><a class="btn btn-sm btn-ghost" href="{{ url_for('email_preview', student_id=row.id) }}">预览</a></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <div class="form-actions" style="margin-top:14px;">
+      <button class="btn btn-primary" type="submit" {% if not smtp_ready %}disabled{% endif %}>加入后台发送队列</button>
+      <button class="btn btn-ghost" type="button" id="select-need">只选待反馈</button>
+      <button class="btn btn-ghost" type="button" id="select-none">全不选</button>
+      <span class="form-hint" id="selected-hint" style="margin:10px 0 0 4px;"></span>
+    </div>
+  </form>
+  {% else %}
+  <div class="empty" style="padding:26px;">还没有已批改的学生，先去批改。</div>
+  {% endif %}
+</div>
+
+<div class="notice">
+  <strong>批量不是群发：</strong>
+  每个学生单独一封，收件人不会互相看到；后台会记录每封的成功/失败，失败项可在任务页单独重发。
+</div>
+
+<script>
+  const batchForm = document.getElementById('batch-form');
+  const selectAll = document.getElementById('select-all');
+  const checks = Array.from(document.querySelectorAll('.batch-check:enabled'));
+  const selectedHint = document.getElementById('selected-hint');
+
+  function selectedCounts() {
+    const checked = checks.filter(function (c) { return c.checked; });
+    const again = checked.filter(function (c) { return c.dataset.fed === '1'; });
+    return { checked: checked.length, again: again.length };
+  }
+
+  function updateHint() {
+    if (!selectedHint) return;
+    const counts = selectedCounts();
+    let text = '已选 ' + counts.checked + ' 人';
+    if (counts.again) text += '，其中 ' + counts.again + ' 人已反馈过';
+    selectedHint.textContent = text;
+  }
+
+  if (selectAll) {
+    selectAll.addEventListener('change', function () {
+      checks.forEach(function (c) { c.checked = selectAll.checked; });
+      updateHint();
+    });
+  }
+  checks.forEach(function (c) { c.addEventListener('change', updateHint); });
+
+  const selectNeed = document.getElementById('select-need');
+  if (selectNeed) {
+    selectNeed.addEventListener('click', function () {
+      checks.forEach(function (c) { c.checked = c.dataset.need === '1'; });
+      if (selectAll) selectAll.checked = false;
+      updateHint();
+    });
+  }
+
+  const selectNone = document.getElementById('select-none');
+  if (selectNone) {
+    selectNone.addEventListener('click', function () {
+      checks.forEach(function (c) { c.checked = false; });
+      if (selectAll) selectAll.checked = false;
+      updateHint();
+    });
+  }
+
+  if (batchForm) {
+    batchForm.addEventListener('submit', function (event) {
+      const counts = selectedCounts();
+      if (!counts.checked) {
+        event.preventDefault();
+        window.alert('请至少勾选一名学生。');
+        return;
+      }
+      let text = '确定向选中的 ' + counts.checked + ' 位学生发送反馈吗？';
+      if (counts.again) {
+        text += '\n其中 ' + counts.again + ' 人已经反馈过，会再发一次。';
+      }
+      if (!window.confirm(text)) event.preventDefault();
+    });
+  }
+
+  updateHint();
+</script>
+{% endblock %}
